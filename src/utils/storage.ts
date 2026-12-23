@@ -1,9 +1,6 @@
 import { Task, Category } from '../types/task';
 
 const TASKS_STORAGE_KEY = 'taskpulse_tasks_v1';
-const THEME_STORAGE_KEY = 'taskpulse_theme';
-const ACCENT_STORAGE_KEY = 'taskpulse_accent';
-const CATEGORIES_STORAGE_KEY = 'taskpulse_categories';
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'work', name: 'Work & Projects', color: '#8b5cf6', icon: 'Briefcase' },

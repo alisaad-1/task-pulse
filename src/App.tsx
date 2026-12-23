@@ -155,7 +155,7 @@ export const App: React.FC = () => {
     }));
   };
 
-  const handleOpenNewModal = (initialStatus?: TaskStatus, initialDate?: string, initialCategory?: string) => {
+  const handleOpenNewModal = (initialCategory?: string) => {
     setEditingTask(null);
     if (initialCategory) {
       setDefaultCategoryForNew(initialCategory);
@@ -268,7 +268,7 @@ export const App: React.FC = () => {
               onEditTask={handleEditTask}
               onDeleteTask={handleDeleteTask}
               onToggleSubtask={handleToggleSubtask}
-              onNewTaskWithCategory={(cat) => handleOpenNewModal(undefined, undefined, cat)}
+              onNewTaskWithCategory={(cat) => handleOpenNewModal(cat)}
               onStartPomodoro={handleStartPomodoro}
               onResetCompleted={handleResetCompleted}
               onMoveTask={handleMoveTask}

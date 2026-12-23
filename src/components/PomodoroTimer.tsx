@@ -15,7 +15,6 @@ interface PomodoroTimerProps {
   tasks: Task[];
   activeTask?: Task | null;
   onTaskSelect?: (task: Task) => void;
-  onSessionComplete?: (taskId?: string, minutesSpent?: number) => void;
 }
 
 type TimerMode = 'work' | 'shortBreak' | 'longBreak';
@@ -29,8 +28,7 @@ const MODE_TIMES: Record<TimerMode, number> = {
 export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   tasks,
   activeTask: propActiveTask,
-  onTaskSelect,
-  onSessionComplete
+  onTaskSelect
 }) => {
   const [mode, setMode] = useState<TimerMode>('work');
   const [timeLeft, setTimeLeft] = useState<number>(MODE_TIMES.work);
@@ -74,12 +72,9 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
 
       if (mode === 'work') {
         confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-        if (onSessionComplete) {
-          onSessionComplete(selectedTask?.id, 25);
-        }
       }
     },
-    [mode, selectedTask, onSessionComplete]
+    [mode, selectedTask]
   );
 
   useEffect(() => {

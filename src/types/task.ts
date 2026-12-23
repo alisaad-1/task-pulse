@@ -52,12 +52,3 @@ export interface NoteItem {
 }
 
 export type ThemeMode = 'dark' | 'light' | 'cyberpunk';
-
-export interface FilterOptions {
-  searchQuery: string;
-  status: string;
-  priority: string;
-  category: string;
-  sortBy: 'dueDate' | 'priority' | 'createdAt' | 'title';
-  sortOrder: 'asc' | 'desc';
-}
