@@ -1,8 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Task } from '../types/task';
-import { Play, Pause, RotateCcw, Volume2, VolumeX, Flame, Target } from 'lucide-react';
+import { Play, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { soundFx } from '../utils/audio';
+import { haptics } from '../utils/haptics';
+import {
+  schedulePomodoroNotification,
+  cancelPomodoroNotification,
+  showWebFallbackNotification
+} from '../utils/notifications';
 
 interface PomodoroTimerProps {
   tasks: Task[];
@@ -32,6 +39,8 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   const [selectedTask, setSelectedTask] = useState<Task | null>(propActiveTask || null);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const endTimestampRef = useRef<number | null>(null);
+  const hasCompletedRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (propActiveTask) {
@@ -39,55 +48,159 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
     }
   }, [propActiveTask]);
 
-  useEffect(() => {
-    setTimeLeft(MODE_TIMES[mode]);
-    setIsRunning(false);
-  }, [mode]);
+  const completeSession = useCallback(
+    (fromBackgroundReturn: boolean) => {
+      if (hasCompletedRef.current) return;
+      hasCompletedRef.current = true;
+      endTimestampRef.current = null;
+
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+
+      setIsRunning(false);
+      setTimeLeft(0);
+      haptics.notifySuccess();
+
+      if (!fromBackgroundReturn) {
+        void cancelPomodoroNotification();
+        soundFx.playAlarmSound();
+        showWebFallbackNotification(mode, selectedTask?.title);
+      } else if (!Capacitor.isNativePlatform()) {
+        soundFx.playAlarmSound();
+        showWebFallbackNotification(mode, selectedTask?.title);
+      }
+
+      if (mode === 'work') {
+        confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+        if (onSessionComplete) {
+          onSessionComplete(selectedTask?.id, 25);
+        }
+      }
+    },
+    [mode, selectedTask, onSessionComplete]
+  );
 
   useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current!);
-            setIsRunning(false);
-            
-            // Trigger finish sound & confetti
-            soundFx.playAlarmSound();
-            if (mode === 'work') {
-              confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-              if (onSessionComplete) {
-                onSessionComplete(selectedTask?.id, 25);
-              }
-            }
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    return () => {
+      void cancelPomodoroNotification();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isRunning) {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      return;
     }
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+    const syncRemainingTime = (fromBackgroundReturn: boolean) => {
+      if (!endTimestampRef.current) return;
+      const remaining = Math.max(0, Math.ceil((endTimestampRef.current - Date.now()) / 1000));
+      if (remaining <= 0) {
+        completeSession(fromBackgroundReturn);
+      } else {
+        setTimeLeft(remaining);
+      }
     };
-  }, [isRunning, mode, selectedTask, onSessionComplete]);
+
+    timerRef.current = setInterval(() => {
+      syncRemainingTime(false);
+    }, 500);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncRemainingTime(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [isRunning, completeSession]);
 
   const toggleTimer = () => {
     soundFx.playPopSound();
-    setIsRunning(!isRunning);
+
+    if (isRunning) {
+      haptics.impactLight();
+      if (endTimestampRef.current) {
+        const remaining = Math.max(0, Math.ceil((endTimestampRef.current - Date.now()) / 1000));
+        setTimeLeft(remaining);
+      }
+      endTimestampRef.current = null;
+      setIsRunning(false);
+      void cancelPomodoroNotification();
+      return;
+    }
+
+    const startingSeconds = timeLeft > 0 ? timeLeft : MODE_TIMES[mode];
+    if (timeLeft <= 0) {
+      setTimeLeft(startingSeconds);
+    }
+
+    haptics.impactMedium();
+    hasCompletedRef.current = false;
+    endTimestampRef.current = Date.now() + startingSeconds * 1000;
+    setIsRunning(true);
+
+    void schedulePomodoroNotification({
+      secondsFromNow: startingSeconds,
+      mode,
+      taskTitle: selectedTask?.title,
+      soundEnabled
+    });
   };
 
   const resetTimer = () => {
     soundFx.playPopSound();
+    haptics.impactLight();
+    endTimestampRef.current = null;
+    hasCompletedRef.current = false;
     setIsRunning(false);
     setTimeLeft(MODE_TIMES[mode]);
+    void cancelPomodoroNotification();
   };
 
   const switchMode = (newMode: TimerMode) => {
     soundFx.playPopSound();
+    haptics.selection();
+    endTimestampRef.current = null;
+    hasCompletedRef.current = false;
+    setIsRunning(false);
     setMode(newMode);
+    setTimeLeft(MODE_TIMES[newMode]);
+    void cancelPomodoroNotification();
+  };
+
+  const toggleSound = () => {
+    const nextEnabled = !soundEnabled;
+    setSoundEnabled(nextEnabled);
+    soundFx.setSoundEnabled(nextEnabled);
+    haptics.impactLight();
+
+    if (isRunning && endTimestampRef.current) {
+      const remaining = Math.max(0, Math.ceil((endTimestampRef.current - Date.now()) / 1000));
+      if (remaining > 0) {
+        void schedulePomodoroNotification({
+          secondsFromNow: remaining,
+          mode,
+          taskTitle: selectedTask?.title,
+          soundEnabled: nextEnabled
+        });
+      }
+    }
   };
 
   const minutes = Math.floor(timeLeft / 60);
@@ -214,10 +327,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
         <button 
           className="btn btn-secondary" 
-          onClick={() => {
-            setSoundEnabled(!soundEnabled);
-            soundFx.setSoundEnabled(!soundEnabled);
-          }}
+          onClick={toggleSound}
           title="Toggle Sound"
         >
           {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}

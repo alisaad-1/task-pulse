@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Task, Priority, TaskStatus, SubTask } from '../types/task';
 import { X, Check, Plus, ListCheck, Trash2 } from 'lucide-react';
 import { soundFx } from '../utils/audio';
+import { haptics } from '../utils/haptics';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -82,6 +83,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setSubtasks(prev => [...prev, newSt]);
     setNewSubtaskTitle('');
     soundFx.playPopSound();
+    haptics.impactLight();
   };
 
   const handleRemoveSubtask = (stId: string) => {
@@ -113,6 +115,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     });
 
     soundFx.playPopSound();
+    haptics.notifySuccess();
     onClose();
   };
 

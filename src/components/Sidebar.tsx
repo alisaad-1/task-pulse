@@ -2,12 +2,8 @@ import React from 'react';
 import { ViewMode } from '../types/task';
 import { 
   FolderKanban,
-  LayoutGrid, 
-  ListTodo, 
-  Calendar as CalendarIcon, 
-  BarChart2, 
   Timer,
-  Briefcase,
+  StickyNote,
   ShoppingCart
 } from 'lucide-react';
 import { soundFx } from '../utils/audio';
@@ -33,11 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const navItems: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
     { id: 'categories', label: 'Main Tasks (الأقسام)', icon: <FolderKanban size={18} /> },
-    { id: 'work', label: 'Work Dashboard', icon: <Briefcase size={18} /> },
-    { id: 'kanban', label: 'Kanban Board', icon: <LayoutGrid size={18} /> },
-    { id: 'list', label: 'Data Table List', icon: <ListTodo size={18} /> },
-    { id: 'calendar', label: 'Calendar View', icon: <CalendarIcon size={18} /> },
-    { id: 'analytics', label: 'Analytics & Archive', icon: <BarChart2 size={18} /> },
+    { id: 'notes', label: 'Notes', icon: <StickyNote size={18} /> },
     { id: 'pomodoro', label: 'Pomodoro Focus', icon: <Timer size={18} /> },
     { id: 'inventory', label: 'Purchases Inventory', icon: <ShoppingCart size={18} /> }
   ];

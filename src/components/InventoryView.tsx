@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { InventoryItem, Priority } from '../types/task';
 import { Plus, Trash2, ShoppingCart, Tag, X } from 'lucide-react';
 import { soundFx } from '../utils/audio';
+import { haptics } from '../utils/haptics';
 
 const INVENTORY_STORAGE_KEY = 'taskpulse_inventory_v1';
 
@@ -65,6 +66,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setItems(updated);
     saveInventory(updated);
     soundFx.playCompleteSound();
+    haptics.notifySuccess();
     setName('');
     setCategory('food');
     setPriority('medium');
@@ -76,6 +78,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setItems(updated);
     saveInventory(updated);
     soundFx.playPopSound();
+    haptics.impactLight();
   };
 
   const getPriorityClass = (p?: Priority) => {

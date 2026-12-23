@@ -29,7 +29,6 @@ export const INITIAL_SAMPLE_TASKS: Task[] = [
       { id: 'st-3', title: 'Test responsive viewports', completed: true }
     ],
     estimatedMinutes: 120,
-    timeSpentMinutes: 110,
     tags: ['UI/UX', 'CSS', 'Design']
   },
   {
@@ -48,7 +47,6 @@ export const INITIAL_SAMPLE_TASKS: Task[] = [
       { id: 'st-6', title: 'Add ticking sound toggle', completed: false }
     ],
     estimatedMinutes: 90,
-    timeSpentMinutes: 45,
     tags: ['Audio', 'React', 'Productivity']
   },
   {
@@ -66,7 +64,6 @@ export const INITIAL_SAMPLE_TASKS: Task[] = [
       { id: 'st-8', title: 'Core & kettlebell circuit', completed: false }
     ],
     estimatedMinutes: 45,
-    timeSpentMinutes: 0,
     tags: ['Health', 'Fitness']
   },
   {
@@ -84,10 +81,17 @@ export const INITIAL_SAMPLE_TASKS: Task[] = [
       { id: 'st-10', title: 'Cancel unused subscriptions', completed: false }
     ],
     estimatedMinutes: 60,
-    timeSpentMinutes: 0,
     tags: ['Finance', 'Audit']
   }
 ];
+
+export const clearRemovedSectionsData = (): void => {
+  try {
+    localStorage.removeItem('taskpulse_work_items');
+  } catch (err) {
+    console.error('Failed to clear removed section data:', err);
+  }
+};
 
 export const loadStoredTasks = (): Task[] => {
   try {
@@ -96,7 +100,19 @@ export const loadStoredTasks = (): Task[] => {
       localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(INITIAL_SAMPLE_TASKS));
       return INITIAL_SAMPLE_TASKS;
     }
-    return JSON.parse(data);
+    const parsed = JSON.parse(data);
+    if (!Array.isArray(parsed)) return INITIAL_SAMPLE_TASKS;
+
+    // Remove legacy archived tasks & stats time-tracking fields from deleted Stats section
+    const cleaned: Task[] = parsed
+      .filter((t: Task & { archived?: boolean }) => !t.archived)
+      .map((t: Task & { archived?: boolean; archivedAt?: string; timeSpentMinutes?: number }) => {
+        const { archived: _a, archivedAt: _aa, timeSpentMinutes: _ts, ...rest } = t;
+        return rest;
+      });
+
+    localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(cleaned));
+    return cleaned;
   } catch (err) {
     console.error('Failed to load tasks from localStorage:', err);
     return INITIAL_SAMPLE_TASKS;

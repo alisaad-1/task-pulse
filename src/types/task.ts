@@ -27,13 +27,10 @@ export interface Task {
   updatedAt: string;
   subtasks: SubTask[];
   estimatedMinutes?: number;
-  timeSpentMinutes?: number;
   tags: string[];
-  archived?: boolean;
-  archivedAt?: string;
 }
 
-export type ViewMode = 'categories' | 'kanban' | 'list' | 'calendar' | 'analytics' | 'pomodoro' | 'inventory' | 'work';
+export type ViewMode = 'categories' | 'pomodoro' | 'inventory' | 'notes';
 
 export interface InventoryItem {
   id: string;
@@ -44,11 +41,14 @@ export interface InventoryItem {
   createdAt: string;
 }
 
-export interface WorkItem {
+export interface NoteItem {
   id: string;
-  value: number;
-  category: string;
+  title: string;
+  content: string;
+  color?: string;
+  pinned?: boolean;
   createdAt: string;
+  updatedAt: string;
 }
 
 export type ThemeMode = 'dark' | 'light' | 'cyberpunk';

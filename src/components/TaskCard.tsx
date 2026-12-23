@@ -5,12 +5,12 @@ import {
   Circle, 
   MoreVertical, 
   Trash2, 
-  Archive,
   ListCheck,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
 import { soundFx } from '../utils/audio';
+import { haptics } from '../utils/haptics';
 
 interface TaskCardProps {
   task: Task;
@@ -19,7 +19,6 @@ interface TaskCardProps {
   onDelete: (taskId: string) => void;
   onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onStartPomodoro?: (task: Task) => void;
-  onArchive?: (taskId: string) => void;
   isDragging?: boolean;
 }
 
@@ -28,8 +27,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onUpdateStatus,
   onEdit,
   onDelete,
-  onToggleSubtask,
-  onArchive
+  onToggleSubtask
 }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [showSubtasks, setShowSubtasks] = useState(false);
@@ -43,8 +41,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     const nextStatus: TaskStatus = isDone ? 'todo' : 'done';
     if (nextStatus === 'done') {
       soundFx.playCompleteSound();
+      haptics.notifySuccess();
     } else {
       soundFx.playPopSound();
+      haptics.impactLight();
     }
     onUpdateStatus(task.id, nextStatus);
   };
@@ -134,27 +134,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 width: '130px'
               }}
             >
-              {onArchive && (
-                <button 
-                  onClick={() => { setShowMenu(false); onArchive(task.id); soundFx.playPopSound(); }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '8px 12px',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.85rem',
-                    cursor: 'pointer',
-                    borderRadius: '4px'
-                  }}
-                >
-                  <Archive size={14} /> Archive
-                </button>
-              )}
-
               <button 
                 onClick={() => { setShowMenu(false); onDelete(task.id); soundFx.playPopSound(); }}
                 style={{

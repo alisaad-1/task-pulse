@@ -1,22 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Task, ViewMode, ThemeMode, TaskStatus, WorkItem } from './types/task';
-import { loadStoredTasks, saveStoredTasks, exportTasksJSON, importTasksJSON, DEFAULT_CATEGORIES } from './utils/storage';
+import { Task, ViewMode, ThemeMode, TaskStatus } from './types/task';
+import { loadStoredTasks, saveStoredTasks, exportTasksJSON, importTasksJSON, clearRemovedSectionsData, DEFAULT_CATEGORIES } from './utils/storage';
+import { haptics } from './utils/haptics';
+import { syncTaskReminder, cancelTaskReminder } from './utils/notifications';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { KanbanBoard } from './components/KanbanBoard';
-import { ListView } from './components/ListView';
-import { CalendarView } from './components/CalendarView';
-import { AnalyticsView } from './components/AnalyticsView';
 import { PomodoroTimer } from './components/PomodoroTimer';
 import { TaskModal } from './components/TaskModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { InventoryView } from './components/InventoryView';
-import { WorkView } from './components/WorkView';
-import { WorkAddModal } from './components/WorkAddModal';
+import { NotesView } from './components/NotesView';
 import { CategoriesView } from './components/CategoriesView';
 import { SplashScreen } from './components/SplashScreen';
-
-const WORK_STORAGE_KEY = 'taskpulse_work_items';
 
 export const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState<boolean>(true);
@@ -29,16 +24,8 @@ export const App: React.FC = () => {
   const [accentHue, setAccentHue] = useState<number>(250);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
-  // Work & Modals state
-  const [workItems, setWorkItems] = useState<WorkItem[]>(() => {
-    try {
-      const stored = localStorage.getItem(WORK_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [isWorkModalOpen, setIsWorkModalOpen] = useState<boolean>(false);
+  // Modals state
+  const [isNotesModalOpen, setIsNotesModalOpen] = useState<boolean>(false);
   const [isInventoryModalOpen, setIsInventoryModalOpen] = useState<boolean>(false);
 
   // Filters
@@ -54,15 +41,15 @@ export const App: React.FC = () => {
   // Pomodoro Active Task
   const [pomodoroTask, setPomodoroTask] = useState<Task | null>(null);
 
+  // Remove any persisted data from removed Stats & Work sections
+  useEffect(() => {
+    clearRemovedSectionsData();
+  }, []);
+
   // Sync tasks to LocalStorage
   useEffect(() => {
     saveStoredTasks(tasks);
   }, [tasks]);
-
-  // Sync work items to LocalStorage
-  useEffect(() => {
-    localStorage.setItem(WORK_STORAGE_KEY, JSON.stringify(workItems));
-  }, [workItems]);
 
   // Apply theme attributes and HSL accent color to <html> element & status bar
   useEffect(() => {
@@ -92,8 +79,8 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Active unarchived tasks
-  const activeTasks = useMemo(() => tasks.filter(t => !t.archived), [tasks]);
+  // Active tasks
+  const activeTasks = tasks;
 
   // Filtered Tasks list (only active tasks)
   const filteredTasks = useMemo(() => {
@@ -123,7 +110,16 @@ export const App: React.FC = () => {
 
   // Handlers
   const handleUpdateStatus = (taskId: string, newStatus: TaskStatus) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus, updatedAt: new Date().toISOString() } : t));
+    setTasks(prev =>
+      prev.map(t => {
+        if (t.id === taskId) {
+          const updated = { ...t, status: newStatus, updatedAt: new Date().toISOString() };
+          void syncTaskReminder(updated);
+          return updated;
+        }
+        return t;
+      })
+    );
   };
 
   const handleMoveTask = (taskId: string, newCategory: string) => {
@@ -132,51 +128,24 @@ export const App: React.FC = () => {
     ));
   };
 
-  const handleArchiveCompleted = () => {
-    setTasks(prev => prev.map(t => {
-      if (t.status === 'done' && !t.archived) {
-        const cat = (t.category || '').toLowerCase();
-        const isHealth = ['health', 'fitness', 'wellness', 'sports'].some(h => cat.includes(h));
-        const isMental = ['mental', 'mind', 'focus', 'meditation', 'learning'].some(m => cat.includes(m));
-        if (!isHealth && !isMental) {
-          return { ...t, archived: true, archivedAt: new Date().toISOString() };
-        }
-      }
-      return t;
-    }));
-  };
-
   const handleResetCompleted = () => {
     setTasks(prev => prev.map(t => {
-      if (!t.archived) {
-        const hasCompletedSubtasks = t.subtasks && t.subtasks.some(st => st.completed);
-        if (t.status === 'done' || hasCompletedSubtasks) {
-          const resetSubtasks = (t.subtasks || []).map(st => ({ ...st, completed: false }));
-          return { 
-            ...t, 
-            status: 'todo', 
-            subtasks: resetSubtasks, 
-            updatedAt: new Date().toISOString() 
-          };
-        }
+      const hasCompletedSubtasks = t.subtasks && t.subtasks.some(st => st.completed);
+      if (t.status === 'done' || hasCompletedSubtasks) {
+        const resetSubtasks = (t.subtasks || []).map(st => ({ ...st, completed: false }));
+        return {
+          ...t,
+          status: 'todo',
+          subtasks: resetSubtasks,
+          updatedAt: new Date().toISOString()
+        };
       }
       return t;
     }));
-  };
-
-  const handleArchiveTask = (taskId: string) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, archived: true, archivedAt: new Date().toISOString() } : t));
-  };
-
-  const handleRestoreTask = (taskId: string) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, archived: false, archivedAt: undefined } : t));
-  };
-
-  const handleClearArchive = () => {
-    setTasks(prev => prev.filter(t => !t.archived));
   };
 
   const handleToggleSubtask = (taskId: string, subtaskId: string) => {
+    haptics.impactLight();
     setTasks(prev => prev.map(t => {
       if (t.id === taskId) {
         const updatedSubtasks = t.subtasks.map(st => st.id === subtaskId ? { ...st, completed: !st.completed } : st);
@@ -200,13 +169,17 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteTask = (taskId: string) => {
+    haptics.impactLight();
+    void cancelTaskReminder(taskId);
     setTasks(prev => prev.filter(t => t.id !== taskId));
   };
 
   const handleSaveTask = (taskData: Partial<Task>) => {
     if (editingTask) {
       // Update
-      setTasks(prev => prev.map(t => t.id === editingTask.id ? { ...t, ...taskData, updatedAt: new Date().toISOString() } as Task : t));
+      const updatedTask: Task = { ...editingTask, ...taskData, updatedAt: new Date().toISOString() };
+      setTasks(prev => prev.map(t => t.id === editingTask.id ? updatedTask : t));
+      void syncTaskReminder(updatedTask);
     } else {
       // Create
       const newTask: Task = {
@@ -221,26 +194,11 @@ export const App: React.FC = () => {
         updatedAt: new Date().toISOString(),
         subtasks: taskData.subtasks || [],
         estimatedMinutes: taskData.estimatedMinutes || 30,
-        timeSpentMinutes: 0,
-        tags: taskData.tags || [],
-        archived: false
+        tags: taskData.tags || []
       };
       setTasks(prev => [newTask, ...prev]);
+      void syncTaskReminder(newTask);
     }
-  };
-
-  const handleAddWorkItem = (value: number, category: string) => {
-    const newItem: WorkItem = {
-      id: `work-${Date.now()}`,
-      value,
-      category,
-      createdAt: new Date().toISOString()
-    };
-    setWorkItems(prev => [newItem, ...prev]);
-  };
-
-  const handleDeleteWorkItem = (id: string) => {
-    setWorkItems(prev => prev.filter(item => item.id !== id));
   };
 
   const handleStartPomodoro = (task: Task) => {
@@ -312,57 +270,15 @@ export const App: React.FC = () => {
               onToggleSubtask={handleToggleSubtask}
               onNewTaskWithCategory={(cat) => handleOpenNewModal(undefined, undefined, cat)}
               onStartPomodoro={handleStartPomodoro}
-              onArchiveCompleted={handleArchiveCompleted}
-              onArchiveTask={handleArchiveTask}
               onResetCompleted={handleResetCompleted}
               onMoveTask={handleMoveTask}
             />
           )}
 
-          {currentView === 'kanban' && (
-            <KanbanBoard 
-              tasks={filteredTasks}
-              onUpdateStatus={handleUpdateStatus}
-              onEditTask={handleEditTask}
-              onDeleteTask={handleDeleteTask}
-              onToggleSubtask={handleToggleSubtask}
-              onNewTaskWithStatus={(status) => handleOpenNewModal(status)}
-              onStartPomodoro={handleStartPomodoro}
-            />
-          )}
-
-          {currentView === 'list' && (
-            <ListView 
-              tasks={filteredTasks}
-              onUpdateStatus={handleUpdateStatus}
-              onEditTask={handleEditTask}
-              onDeleteTask={handleDeleteTask}
-              onStartPomodoro={handleStartPomodoro}
-            />
-          )}
-
-          {currentView === 'calendar' && (
-            <CalendarView 
-              tasks={filteredTasks}
-              onSelectTask={handleEditTask}
-              onNewTaskDate={(dateStr) => handleOpenNewModal('todo', dateStr)}
-            />
-          )}
-
-          {currentView === 'work' && (
-            <WorkView 
-              workItems={workItems}
-              onOpenAddModal={() => setIsWorkModalOpen(true)}
-              onDeleteWorkItem={handleDeleteWorkItem}
-            />
-          )}
-
-          {currentView === 'analytics' && (
-            <AnalyticsView 
-              tasks={tasks}
-              onRestoreTask={handleRestoreTask}
-              onDeleteTask={handleDeleteTask}
-              onClearArchive={handleClearArchive}
+          {currentView === 'notes' && (
+            <NotesView
+              isOpenModal={isNotesModalOpen}
+              onCloseModal={() => setIsNotesModalOpen(false)}
             />
           )}
 
@@ -371,11 +287,6 @@ export const App: React.FC = () => {
               tasks={tasks}
               activeTask={pomodoroTask}
               onTaskSelect={setPomodoroTask}
-              onSessionComplete={(taskId, mins) => {
-                if (taskId && mins) {
-                  setTasks(prev => prev.map(t => t.id === taskId ? { ...t, timeSpentMinutes: (t.timeSpentMinutes || 0) + mins } : t));
-                }
-              }}
             />
           )}
 
@@ -398,20 +309,12 @@ export const App: React.FC = () => {
         categories={categoryNames}
       />
 
-      {/* Work Add Modal */}
-      <WorkAddModal 
-        isOpen={isWorkModalOpen}
-        onClose={() => setIsWorkModalOpen(false)}
-        onAdd={handleAddWorkItem}
-        categories={categoryNames}
-      />
-
       {/* Mobile Bottom Navigation Bar & FAB */}
       <MobileBottomNav 
         currentView={currentView}
         onViewChange={setCurrentView}
         onOpenNewTask={() => handleOpenNewModal()}
-        onOpenWorkModal={() => setIsWorkModalOpen(true)}
+        onOpenNotesModal={() => setIsNotesModalOpen(true)}
         onOpenInventoryModal={() => setIsInventoryModalOpen(true)}
       />
 

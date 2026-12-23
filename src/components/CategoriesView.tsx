@@ -9,12 +9,12 @@ import {
   Heart, 
   Smile, 
   Tv,
-  Archive,
   RotateCcw,
   CheckCircle2,
   ArrowRightLeft
 } from 'lucide-react';
 import { soundFx } from '../utils/audio';
+import { haptics } from '../utils/haptics';
 
 interface CategoriesViewProps {
   tasks: Task[];
@@ -24,8 +24,6 @@ interface CategoriesViewProps {
   onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onNewTaskWithCategory: (category: string) => void;
   onStartPomodoro?: (task: Task) => void;
-  onArchiveCompleted?: () => void;
-  onArchiveTask?: (taskId: string) => void;
   onResetCompleted?: () => void;
   onMoveTask?: (taskId: string, newCategory: string) => void;
 }
@@ -95,8 +93,6 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   onToggleSubtask,
   onNewTaskWithCategory,
   onStartPomodoro,
-  onArchiveCompleted,
-  onArchiveTask,
   onResetCompleted,
   onMoveTask
 }) => {
@@ -156,23 +152,8 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
     }));
   };
 
-  const activeTasks = tasks.filter(t => !t.archived);
+  const activeTasks = tasks;
   const totalCompletedCount = activeTasks.filter(t => t.status === 'done').length;
-
-  const isDailyOrEntertainment = (cat: string) => {
-    const c = (cat || '').toLowerCase();
-    const isHealth = ['health', 'fitness', 'wellness', 'sports'].some(h => c.includes(h));
-    const isMental = ['mental', 'mind', 'focus', 'meditation', 'learning'].some(m => c.includes(m));
-    return !isHealth && !isMental;
-  };
-
-  const dailyAndEntCompletedCount = activeTasks.filter(t => t.status === 'done' && isDailyOrEntertainment(t.category)).length;
-
-  const handleArchiveClick = () => {
-    if (dailyAndEntCompletedCount === 0) return;
-    soundFx.playCompleteSound();
-    if (onArchiveCompleted) onArchiveCompleted();
-  };
 
   const completedSubtasksTotal = activeTasks.reduce((acc, t) => acc + (t.subtasks ? t.subtasks.filter(st => st.completed).length : 0), 0);
   const canReset = totalCompletedCount > 0 || completedSubtasksTotal > 0;
@@ -180,6 +161,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   const handleResetClick = () => {
     if (!canReset) return;
     soundFx.playPopSound();
+    haptics.impactMedium();
     if (onResetCompleted) onResetCompleted();
   };
 
@@ -316,6 +298,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
     if (ds.activated && ds.taskId && ds.overSection && ds.overSection !== ds.fromSection && onMoveTask) {
       onMoveTask(ds.taskId, ds.overSection);
       soundFx.playCompleteSound();
+      haptics.notifySuccess();
     }
 
     dragState.current = {
@@ -363,6 +346,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
         if (navigator.vibrate) {
           navigator.vibrate(35);
         }
+        haptics.impactMedium();
         soundFx.playPopSound();
 
         // Listen on window with passive: false to prevent iOS page scrolling
@@ -440,27 +424,6 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           >
             <RotateCcw size={13} />
             <span>Reset ({totalCompletedCount})</span>
-          </button>
-
-          <button
-            onClick={handleArchiveClick}
-            disabled={dailyAndEntCompletedCount === 0}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '5px',
-              padding: '7px 14px', borderRadius: 'var(--radius-full)',
-              border: 'none',
-              background: dailyAndEntCompletedCount > 0
-                ? 'linear-gradient(135deg, #a855f7, #6366f1)'
-                : 'rgba(255,255,255,0.06)',
-              color: dailyAndEntCompletedCount > 0 ? '#ffffff' : 'var(--text-muted)',
-              fontWeight: 700, fontSize: '0.8rem',
-              cursor: dailyAndEntCompletedCount > 0 ? 'pointer' : 'default',
-              boxShadow: dailyAndEntCompletedCount > 0 ? '0 4px 14px rgba(168,85,247,0.3)' : 'none',
-              transition: 'all 0.25s ease'
-            }}
-          >
-            <Archive size={14} />
-            <span>Archive ({dailyAndEntCompletedCount})</span>
           </button>
         </div>
       </div>
@@ -627,7 +590,6 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                           onDelete={onDeleteTask}
                           onToggleSubtask={onToggleSubtask}
                           onStartPomodoro={onStartPomodoro}
-                          onArchive={onArchiveTask}
                         />
                       </div>
                     ))}
