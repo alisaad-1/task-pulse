@@ -21,7 +21,6 @@ export const App: React.FC = () => {
     const saved = localStorage.getItem('taskpulse_theme');
     return (saved === 'light' || saved === 'dark') ? saved as ThemeMode : 'dark';
   });
-  const [accentHue, setAccentHue] = useState<number>(250);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
   // Modals state
@@ -51,16 +50,15 @@ export const App: React.FC = () => {
     saveStoredTasks(tasks);
   }, [tasks]);
 
-  // Apply theme attributes and HSL accent color to <html> element & status bar
+  // Apply theme attributes to <html> element & status bar
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.style.setProperty('--accent-h', String(accentHue));
 
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
       themeMeta.setAttribute('content', theme === 'light' ? '#f1f5f9' : '#0b0f19');
     }
-  }, [theme, accentHue]);
+  }, [theme]);
 
   // Global Keyboard Shortcuts (Cmd+K / Ctrl+K search focus, Cmd+N new task)
   useEffect(() => {
@@ -251,8 +249,6 @@ export const App: React.FC = () => {
           onOpenNewTaskModal={() => handleOpenNewModal()}
           theme={theme}
           onThemeChange={(t) => { setTheme(t); localStorage.setItem('taskpulse_theme', t); }}
-          accentHue={accentHue}
-          onAccentChange={setAccentHue}
           totalTasks={activeTasks.length}
           completedTasks={completedCount}
           onExport={handleExportData}

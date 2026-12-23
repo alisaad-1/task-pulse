@@ -9,8 +9,6 @@ interface HeaderProps {
   onOpenNewTaskModal: () => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
-  accentHue?: number;
-  onAccentChange?: (hue: number) => void;
   totalTasks: number;
   completedTasks: number;
   onExport?: () => void;
